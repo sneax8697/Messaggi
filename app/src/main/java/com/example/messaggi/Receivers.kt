@@ -32,6 +32,13 @@ class SmsReceiver : BroadcastReceiver() {
     }
 }
 
+class SentReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val uri = intent.data ?: return
+        Repo.markType(ctx, uri, if (resultCode == Activity.RESULT_OK) 2 else 5)
+    }
+}
+
 class MmsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {}
 }
