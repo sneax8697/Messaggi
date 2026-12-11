@@ -112,14 +112,14 @@ object Repo {
         try {
             ctx.contentResolver.query(
                 ContactsContract.RawContacts.CONTENT_URI,
-                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME),
+                arrayOf("_id", "account_type", "account_name"),
                 "deleted=0", null, null
             )?.use { c -> while (c.moveToNext()) acc[c.getLong(0)] = classify(c.getString(1), c.getString(2)) }
         } catch (e: Exception) {}
         try {
-            val P = ContactsContract.CommonDataKinds.Phone
             ctx.contentResolver.query(
-                P.CONTENT_URI, arrayOf(P.DISPLAY_NAME, P.NUMBER, P.RAW_CONTACT_ID), null, null, null
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf("display_name", "data1", "raw_contact_id"), null, null, null
             )?.use { c ->
                 while (c.moveToNext()) {
                     val key = acc[c.getLong(2)] ?: "phone"
