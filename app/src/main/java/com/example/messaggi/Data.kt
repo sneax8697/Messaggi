@@ -1,22 +1,26 @@
 package com.example.messaggi
 
 import android.accounts.AccountManager
+import android.app.PendingIntent
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 
 data class Conv(val threadId: Long, val address: String, val name: String, val snippet: String, val date: Long, val unread: Boolean)
-data class Msg(val id: Long, val body: String, val date: Long, val mine: Boolean)
+data class Msg(val id: Long, val body: String, val date: Long, val mine: Boolean, val type: Int)
 data class PContact(val name: String, val number: String, val srcKey: String)
 data class Src(val key: String, val label: String)
 
 object Repo {
     fun digits(s: String) = s.filter { it.isDigit() }.takeLast(9)
+
+    fun isDefault(ctx: Context): Boolean =
+        try { Telephony.Sms.getDefaultSmsPackage(ctx) == ctx.packageName } catch (e: Exception) { false }
 
     fun nameFor(ctx: Context, number: String): String? = try {
         val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
@@ -56,7 +60,10 @@ object Repo {
                 arrayOf("_id", "body", "date", "type"),
                 "thread_id=?", arrayOf(threadId.toString()), "date ASC"
             )?.use { c ->
-                while (c.moveToNext()) out.add(Msg(c.getLong(0), c.getString(1) ?: "", c.getLong(2), c.getInt(3) != 1))
+                while (c.moveToNext()) {
+                    val type = c.getInt(3)
+                    out.add(Msg(c.getLong(0), c.getString(1) ?: "", c.getLong(2), type != 1, type))
+                }
             }
         } catch (e: Exception) {}
         return out
@@ -71,22 +78,61 @@ object Repo {
         } catch (e: Exception) {}
     }
 
+    fun markAllRead(ctx: Context) {
+        try {
+            ctx.contentResolver.update(Telephony.Sms.CONTENT_URI, ContentValues().apply { put("read", 1) }, "read=0", null)
+        } catch (e: Exception) {}
+    }
+
+    fun deleteThread(ctx: Context, threadId: Long) {
+        try { ctx.contentResolver.delete(Telephony.Sms.CONTENT_URI, "thread_id=?", arrayOf(threadId.toString())) } catch (e: Exception) {}
+    }
+
+    fun deleteMsg(ctx: Context, id: Long) {
+        try { ctx.contentResolver.delete(Uri.parse("content://sms/$id"), null, null) } catch (e: Exception) {}
+    }
+
+    fun markType(ctx: Context, uri: Uri?, type: Int) {
+        if (uri == null) return
+        try { ctx.contentResolver.update(uri, ContentValues().apply { put("type", type) }, null, null) } catch (e: Exception) {}
+    }
+
     fun threadFor(ctx: Context, address: String): Long =
         try { Telephony.Threads.getOrCreateThreadId(ctx, address) } catch (e: Exception) { 0L }
 
-    fun send(ctx: Context, address: String, body: String) {
-        try {
-            val sm = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java)
-            else @Suppress("DEPRECATION") SmsManager.getDefault()
-            sm.sendMultipartTextMessage(address, null, sm.divideMessage(body), null, null)
-        } catch (e: Exception) {}
+    fun sims(ctx: Context): List<Pair<Int, Int>> = try {
+        ctx.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList
+            ?.map { (it.simSlotIndex + 1) to it.subscriptionId }?.sortedBy { it.first } ?: emptyList()
+    } catch (e: Exception) { emptyList() }
+
+    private fun sentIntent(ctx: Context, uri: Uri?): PendingIntent {
+        val i = Intent(ctx, SentReceiver::class.java)
+        if (uri != null) i.data = uri
+        return PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    // Ritorna null se ok, "NODEFAULT" se il messaggio parte ma non si può salvare, altrimenti il testo dell'errore
+    fun send(ctx: Context, address: String, body: String, subId: Int?): String? {
+        var uri: Uri? = null
         try {
             val cv = ContentValues().apply {
                 put("address", address); put("body", body)
                 put("date", System.currentTimeMillis()); put("read", 1)
             }
-            ctx.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, cv)
+            uri = ctx.contentResolver.insert(Telephony.Sms.Outbox.CONTENT_URI, cv)
         } catch (e: Exception) {}
+        try {
+            @Suppress("DEPRECATION")
+            val sm = if (subId != null && subId >= 0) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
+            val parts = sm.divideMessage(body)
+            val pis = ArrayList<PendingIntent>()
+            repeat(parts.size) { pis.add(sentIntent(ctx, uri)) }
+            sm.sendMultipartTextMessage(address, null, parts, pis, null)
+        } catch (e: Exception) {
+            markType(ctx, uri, 5)
+            return e.message ?: "Errore"
+        }
+        return if (uri == null) "NODEFAULT" else null
     }
 
     private val skipTypes = listOf("whatsapp", "telegram", "signal", "facebook", "instagram", "twitter", "viber", "linkedin", "skype", "tachyon")
