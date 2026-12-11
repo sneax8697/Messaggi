@@ -416,4 +416,4 @@ fun ChatScreen(
                         Appear(baseline in 0..i, m.mine) {
                             Box {
                                 Box(
-                                    Modifier.widthIn(max = 290.d
+                                    Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp))
