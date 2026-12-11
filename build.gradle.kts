@@ -1,7 +1,10 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("com.android.application") version "8.5.2"
+    id("org.jetbrains.kotlin.android") version "1.9.24"
 }
+
+// l'APK resta in app/build/... come previsto dal workflow
+layout.buildDirectory.set(file("app/build"))
 
 android {
     namespace = "com.example.messaggi"
@@ -13,6 +16,14 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+    }
+
+    sourceSets {
+        getByName("main") {
+            manifest.srcFile("app/src/main/AndroidManifest.xml")
+            java.setSrcDirs(listOf("app/src/main/java"))
+            res.setSrcDirs(listOf("app/src/main/res"))
+        }
     }
 
     buildFeatures { compose = true }
