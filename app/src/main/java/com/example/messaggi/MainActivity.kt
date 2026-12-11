@@ -32,13 +32,18 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {}
     }
 
+    override fun onResume() {
+        super.onResume()
+        granted++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         )
-        setContent { App(granted) }
+        setContent { App(granted) { askRole() } }
         val perms = mutableListOf(
             Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.RECEIVE_SMS,
             Manifest.permission.READ_CONTACTS, Manifest.permission.GET_ACCOUNTS, Manifest.permission.READ_PHONE_STATE
