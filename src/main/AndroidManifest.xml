@@ -69,5 +69,6 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </service>
+                <receiver android:name=".SentReceiver" android:exported="false" />
     </application>
 </manifest>
